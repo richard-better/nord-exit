@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"sync"
@@ -29,6 +30,7 @@ type dialer interface {
 
 type route struct {
 	name string
+	dns  *http.Transport
 	dialer
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -79,6 +81,7 @@ func (g *ingress) assign(clients map[netip.Addr]string, tunnels map[string]diale
 	for ip, r := range g.routes {
 		if clients[ip] != r.name {
 			r.cancel()
+			r.dns.CloseIdleConnections()
 			delete(g.routes, ip)
 		}
 	}
@@ -87,7 +90,10 @@ func (g *ingress) assign(clients map[netip.Addr]string, tunnels map[string]diale
 			continue
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		g.routes[ip] = route{name, tunnels[name], ctx, cancel}
+		g.routes[ip] = route{
+			name: name, dialer: tunnels[name], ctx: ctx, cancel: cancel,
+			dns: &http.Transport{DialContext: tunnels[name].DialContext, ForceAttemptHTTP2: true, MaxConnsPerHost: 8, IdleConnTimeout: time.Minute},
+		}
 	}
 }
 

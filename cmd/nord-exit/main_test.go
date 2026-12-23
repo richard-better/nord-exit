@@ -89,6 +89,7 @@ func pair(t *testing.T, name string) profile {
 }
 
 type testFleet struct {
+	gateway       netip.Addr
 	laptop, phone *tsnet.Server
 	lip, pip      netip.Addr
 	assign        func(netip.Addr, string)
@@ -143,7 +144,7 @@ func startFleet(t *testing.T, ctx context.Context, ps map[string]profile) testFl
 		check(t, err)
 		tunnels.sync(ctx, g, m, ps)
 	}
-	return testFleet{laptop, phone, lip, pip, assign, tunnels}
+	return testFleet{st.TailscaleIPs[0], laptop, phone, lip, pip, assign, tunnels}
 }
 
 func TestSharedExit(t *testing.T) {

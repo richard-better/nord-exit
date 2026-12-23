@@ -1,0 +1,37 @@
+#!/bin/sh
+# The upstream PeerAPI resolver has no public setter. Patch just the
+# resolver selection, keeping Tailscale's request and policy checks.
+set -eu
+dir=$(mktemp -d)
+trap 'chmod -R u+w "$dir"; rm -rf "$dir"' EXIT
+go mod download tailscale.com
+cp -R "$(go list -m -f '{{.Dir}}' tailscale.com)" "$dir/tailscale"
+cp go.mod go.sum "$dir/"
+go mod edit -modfile="$dir/go.mod" -replace="tailscale.com=$dir/tailscale"
+src="$dir/tailscale/ipn/ipnlocal/peerapi.go"
+chmod u+w "$src"
+python3 - "$src" <<'PY'
+import pathlib, sys
+src = pathlib.Path(sys.argv[1])
+text = src.read_text()
+old = 'res, err := h.ps.resolver.HandlePeerDNSQuery(ctx, q, h.remoteAddr, nameAllowed)'
+if text.count(old) != 1:
+    sys.exit('Review Tailscale PeerAPI DNS changes before building')
+new = '''resolver, from := h.ps.resolver, h.remoteAddr
+    if dev, ok := h.ps.b.sys.Tun.GetOK(); ok {
+        if custom, ok := dev.Unwrap().(peerDNSQueryHandler); ok {
+            resolver = custom
+            for _, p := range h.peerNode.Addresses().All() {
+                if p.IsSingleIP() && p.Addr().Is4() {
+                    from = netip.AddrPortFrom(p.Addr(), from.Port())
+                    break
+                }
+            }
+        }
+    }
+    res, err := resolver.HandlePeerDNSQuery(ctx, q, from, nameAllowed)'''
+src.write_text(text.replace(old, new))
+PY
+command=$1
+shift
+go "$command" -modfile="$dir/go.mod" "$@"

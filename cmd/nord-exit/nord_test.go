@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/dns/dnsmessage"
 	"tailscale.com/tsnet"
 )
 
@@ -125,6 +127,17 @@ func TestLiveExits(t *testing.T) {
 	f.assign(f.pip, "Germany")
 	verify := func(s *tsnet.Server, want string) {
 		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("http://%s:1/dns-query?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE", f.gateway), nil)
+		check(t, err)
+		resp, err := s.HTTPClient().Do(req)
+		check(t, err)
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		check(t, err)
+		var reply dnsmessage.Message
+		if resp.StatusCode != 200 || reply.Unpack(body) != nil || len(reply.Answers) == 0 {
+			t.Fatalf("exit DNS failed: HTTP %d", resp.StatusCode)
+		}
 		ip, loc, err := trace(ctx, s.Dial)
 		check(t, err)
 		t.Log(s.Hostname, ip, loc)

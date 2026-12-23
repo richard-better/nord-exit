@@ -8,14 +8,20 @@ TUN keeps the client address available until the program selects a tunnel.
 It needs no Docker, root, host routing changes or installed VPN commands.
 The shell command at the repository root still runs the original Docker version.
 
-Build with Go 1.27.4 or newer. The test creates a local Tailscale control
+Build with Go 1.27.4 or newer and Python 3. Use scripts/go from the
+repository root. It patches a temporary copy of the pinned Tailscale module
+so PeerAPI can select the tunnel based on the authenticated peer. A plain
+Go build leaves exit DNS on the host resolver and can cause SERVFAIL or
+send DNS outside the VPN. The module cache stays unchanged.
+
+The test creates a local Tailscale control
 server, relay, two clients and two WireGuard peers with the same destination
 address. It exercises TCP, UDP, reassignment, connection teardown and denial
 of unassigned clients without using a real account.
 
 ```sh
-go test ./...
-CGO_ENABLED=0 go build -o bin/nord-exit ./cmd/nord-exit
+scripts/go test ./...
+CGO_ENABLED=0 scripts/go build -o bin/nord-exit ./cmd/nord-exit
 ```
 
 ### NordVPN login
@@ -53,9 +59,9 @@ The probe command opens a separate tunnel and checks its public IP and
 country via Cloudflare. Avoid probing an active country with the same key
 because the VPN server can move a session between endpoints.
 
-For live testing, `NORD_LIVE=1 go test -count=1 -run TestLiveRecommendations ./...`
+For live testing, `NORD_LIVE=1 scripts/go test -count=1 -run TestLiveRecommendations ./...`
 checks public recommendations. With a logged-in data directory, run
-`NORD_LIVE_DIR="$PWD/nord-data" go test -count=1 -v -run TestLiveExits ./...`
+`NORD_LIVE_DIR="$PWD/nord-data" scripts/go test -count=1 -v -run TestLiveExits ./...`
 while the service is stopped. This uses a private test tailnet and real VPN
 servers. The laptop switches from Japan to Switzerland while the phone
 stays in Germany. The host's own routing is unchanged.
@@ -94,9 +100,10 @@ Check validates configuration without establishing tunnels. Verify each exit IP
 from the client before use.
 
 This prototype relays public IPv4 TCP and UDP only, with up to 1024 concurrent
-flows. IPv6 and ICMP are unsupported. Tailscale-managed DNS can take a separate
-path from forwarded traffic. Per-device DNS and leak protection have not been
-verified against NordVPN. Use a test device until they have been checked.
+flows. IPv6 and ICMP are unsupported. Exit DNS queries arriving through
+Tailscale PeerAPI go to Cloudflare over HTTPS inside the assigned tunnel.
+Client DNS overrides and private relays can take a different path. Check
+your own DNS and IPv6 behavior before relying on this for privacy.
 
 ## Docker prototype
 
