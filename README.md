@@ -140,8 +140,9 @@ stays in Germany. The host's own routing is unchanged.
 On macOS with Xcode and jq, set `SIGN_IDENTITY` to a Developer ID Application
 identity and `NOTARY_PROFILE` to a notarytool keychain profile. Run
 `scripts/package 0.1.0` from a clean checkout after testing. It produces
-a signed, notarized universal Mac ZIP, Linux amd64 and arm64 tarballs and
+a signed, stapled universal Mac disk image for Homebrew, a ZIP of the same
+binary for Nix, Linux amd64 and arm64 tarballs and
 `SHA256SUMS` in `bin/release/0.1.0/`. Copy the generated `release.json` from the
 same directory to the repository root and commit it for Nix. Publish the
-three archives and `SHA256SUMS` on a GitHub release tagged `v0.1.0` at that
+three archives, the DMG, its `.dmg.sha256` file and `SHA256SUMS` on a GitHub release tagged `v0.1.0` at that
 commit, substituting the new version throughout.

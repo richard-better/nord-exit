@@ -30,11 +30,22 @@ for arch in amd64 arm64; do
   build linux "$arch" "$work/linux-$arch/nord-exit"
   COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" -C "$work/linux-$arch" nord-exit
 done
-xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait \
+# The disk image carries the ticket for Homebrew. Nix extracts the same
+# signed executable from the ZIP without mounting a disk image.
+mkdir "$work/image"
+cp "$work/nord-exit" "$work/image/"
+dmg="$out/nord-exit-$version-macos.dmg"
+hdiutil create -quiet -ov -volname nord-exit -srcfolder "$work/image" -format UDZO -fs HFS+ "$dmg"
+codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
+xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait \
   --timeout 30m --output-format json | tee "$work/status.json"
 jq -e '.status == "Accepted"' "$work/status.json" >/dev/null
+xcrun stapler staple "$dmg"
+xcrun stapler validate "$dmg"
+spctl -a -t open --context context:primary-signature "$dmg"
 cd "$out"
 shasum -a 256 "nord-exit-$version-macos.zip" "nord-exit-$version-linux-"{amd64,arm64}.tar.gz > SHA256SUMS
+shasum -a 256 "nord-exit-$version-macos.dmg" > "nord-exit-$version-macos.dmg.sha256"
 shasum -a 256 -c SHA256SUMS
 python3 - "$version" <<'PY'
 import base64, json, pathlib, sys
