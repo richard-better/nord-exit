@@ -1,5 +1,59 @@
 # nord-exit
 
+## Single binary prototype
+
+Run one Tailscale exit with separate WireGuard destinations for each device.
+The Go program embeds tsnet, gVisor and wireguard-go. A custom in-memory
+TUN keeps the client address available until the program selects a tunnel.
+It needs no Docker, root, host routing changes or installed VPN commands.
+The shell command at the repository root still runs the original Docker version.
+
+Build with Go 1.27.4 or newer. The test creates a local Tailscale control
+server, relay, two clients and two WireGuard peers with the same destination
+address. It exercises TCP, UDP, reassignment, connection teardown and denial
+of unassigned clients without using a real account.
+
+```sh
+go test ./...
+CGO_ENABLED=0 go build -o bin/nord-exit ./cmd/nord-exit
+mkdir -p -m 700 nord-data/profiles
+```
+
+Save one [NordVPN WireGuard configuration](https://support.nordvpn.com/hc/en-us/articles/51499345558289-How-to-set-up-a-manual-NordVPN-connection-on-Linux-using-WireGuard)
+per location as a private file, for example Germany.conf and Japan.conf in
+nord-data/profiles. Use a single peer, numeric endpoint, IPv4 interface CIDR
+and AllowedIPs including 0.0.0.0/0. Keys must be base64. The parser ignores
+DNS, MTU and PersistentKeepalive and rejects scripts and unknown settings.
+The earlier OpenVPN username and password cannot substitute for these files.
+
+```sh
+chmod 600 nord-data/profiles/*.conf
+bin/nord-exit check
+bin/nord-exit set 100.101.102.103 Germany
+bin/nord-exit set 100.101.102.104 Japan
+bin/nord-exit serve
+```
+
+Sign in using the printed link. Approve the new nord-go exit in Tailscale,
+then select it on a test client. In another terminal in the same directory,
+use `bin/nord-exit list` or change the assignment with `set IP PROFILE`.
+Use `set IP off` to block that client. Use `-dir PATH` before the command to
+share a data directory across working directories. Protect the entire directory,
+including the persistent Tailscale identity. Review assignments when devices
+are removed or IPs are reused.
+
+The process loads profiles at startup and checks assignments once per second.
+Switching cancels that client's existing flows. Profile labels are filenames,
+not verified locations. Check validates the files only. Verify each exit IP
+from the client before use.
+
+This prototype relays public IPv4 TCP and UDP only, with up to 1024 concurrent
+flows. IPv6 and ICMP are unsupported. Tailscale-managed DNS can take a separate
+path from forwarded traffic. Per-device DNS and leak protection have not been
+verified against NordVPN. Use a test device until they have been checked.
+
+## Docker prototype
+
 Run one Tailscale exit node per NordVPN country on a single Docker host.
 Each country gets its own Compose project, tunnel and persistent Tailscale identity.
 Your laptop or phone selects the exit in Tailscale. Menagerie is optional.
