@@ -39,6 +39,7 @@
               test "$("$out/bin/nord-exit" --version)" = "nord-exit ${version}"
             '';
             meta = {
+              license = lib.licenses.mit;
               mainProgram = "nord-exit";
               homepage = "https://github.com/richard-better/nord-exit";
               platforms = builtins.attrNames archives;

@@ -146,3 +146,7 @@ binary for Nix, Linux amd64 and arm64 tarballs and
 same directory to the repository root and commit it for Nix. Publish the
 three archives, the DMG, its `.dmg.sha256` file and `SHA256SUMS` on a GitHub release tagged `v0.1.0` at that
 commit, substituting the new version throughout.
+
+## License
+
+[MIT](LICENSE)

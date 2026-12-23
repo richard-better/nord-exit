@@ -22,18 +22,18 @@ codesign --force --timestamp --options runtime --identifier com.github.richard-b
 codesign --verify --strict --all-architectures "$work/nord-exit"
 [[ $("$work/nord-exit" --version) == "nord-exit $version" ]]
 zip="$out/nord-exit-$version-macos.zip"
-/usr/bin/zip -qj "$work/mac.zip" "$work/nord-exit"
-[[ $(unzip -Z1 "$work/mac.zip") == nord-exit ]]
+/usr/bin/zip -qj "$work/mac.zip" "$work/nord-exit" LICENSE
+[[ $(unzip -Z1 "$work/mac.zip") == $'nord-exit\nLICENSE' ]]
 mv "$work/mac.zip" "$zip"
 for arch in amd64 arm64; do
   mkdir "$work/linux-$arch"
   build linux "$arch" "$work/linux-$arch/nord-exit"
-  COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" -C "$work/linux-$arch" nord-exit
+  COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" LICENSE -C "$work/linux-$arch" nord-exit
 done
 # The disk image carries the ticket for Homebrew. Nix extracts the same
 # signed executable from the ZIP without mounting a disk image.
 mkdir "$work/image"
-cp "$work/nord-exit" "$work/image/"
+cp "$work/nord-exit" LICENSE "$work/image/"
 dmg="$out/nord-exit-$version-macos.dmg"
 hdiutil create -quiet -ov -volname nord-exit -srcfolder "$work/image" -format UDZO -fs HFS+ "$dmg"
 codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
