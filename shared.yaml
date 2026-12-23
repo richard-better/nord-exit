@@ -1,0 +1,40 @@
+services:
+  germany:
+    extends: {file: compose.yaml, service: vpn}
+    environment: {SERVER_COUNTRIES: Germany}
+    sysctls: {net.ipv4.ip_forward: "1"}
+    networks:
+      default: {ipv4_address: 10.214.86.2}
+    volumes:
+      - ./router/post-rules.txt:/iptables/post-rules.txt:ro
+  japan:
+    extends: {file: compose.yaml, service: vpn}
+    environment: {SERVER_COUNTRIES: Japan}
+    sysctls: {net.ipv4.ip_forward: "1"}
+    networks:
+      default: {ipv4_address: 10.214.86.3}
+    volumes:
+      - ./router/post-rules.txt:/iptables/post-rules.txt:ro
+  router:
+    build: router
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+      net.ipv4.conf.all.send_redirects: "0"
+    networks:
+      default: {ipv4_address: 10.214.86.4}
+    volumes:
+      - identity:/state
+      - ./router/resolv.conf:/etc/resolv.conf:ro
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.214.86.0/24
+volumes:
+  identity:
+secrets:
+  username: {file: ./secrets/username}
+  password: {file: ./secrets/password}

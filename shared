@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+compose() { COUNTRY=Germany docker compose -p nord-shared -f shared.yaml "$@"; }
+node() { compose exec -T router "$@"; }
+case ${1:-} in
+    up)
+        compose up -d --wait --wait-timeout 120 --build
+        node tailscale up --hostname=nordvpn --advertise-exit-node --accept-dns=false
+        ;;
+    set|list) node routes "$@" ;;
+    status) compose ps; node routes list; node tailscale status ;;
+    down) compose down ;;
+    *) echo 'Usage: ./shared up|down|list|status or ./shared set TAILSCALE_IP Germany|Japan|off' >&2; exit 2 ;;
+esac
