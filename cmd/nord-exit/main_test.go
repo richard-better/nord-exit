@@ -37,7 +37,7 @@ var target = netip.MustParseAddrPort("203.0.113.42:8080")
 
 // Each peer owns the same test address. Only the tunnel choice changes
 // which reply a client receives. No real VPN credentials are involved.
-func pair(t *testing.T, name string) *tunnel {
+func pair(t *testing.T, name string) profile {
 	a, err := ecdh.X25519().GenerateKey(rand.Reader)
 	check(t, err)
 	b, err := ecdh.X25519().GenerateKey(rand.Reader)
@@ -85,17 +85,20 @@ func pair(t *testing.T, name string) *tunnel {
 	raw := fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 0.0.0.0/0, ::/0\n", base64.StdEncoding.EncodeToString(b.Bytes()), base64.StdEncoding.EncodeToString(a.PublicKey().Bytes()), port)
 	p, err := parseProfile(strings.NewReader(raw))
 	check(t, err)
-	client, err := openTunnel(p)
-	check(t, err)
-	t.Cleanup(client.dev.Close)
-	return client
+	return p
 }
 
-func TestSharedExit(t *testing.T) {
+type testFleet struct {
+	laptop, phone *tsnet.Server
+	lip, pip      netip.Addr
+	assign        func(netip.Addr, string)
+	tunnels       pool
+}
+
+func startFleet(t *testing.T, ctx context.Context, ps map[string]profile) testFleet {
 	t.Setenv("TS_AUTHKEY", "")
 	t.Setenv("TS_NO_LOGS_NO_SUPPORT", "true")
-	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
-	defer cancel()
+
 	control := &testcontrol.Server{DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"), DNSConfig: &tailcfg.DNSConfig{Proxied: true}, MagicDNSDomain: "test.ts.net"}
 	control.HTTPTestServer = httptest.NewUnstartedServer(control)
 	control.HTTPTestServer.Start()
@@ -105,7 +108,7 @@ func TestSharedExit(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s
 	}
-	tunnels := map[string]dialer{"DE": pair(t, "DE"), "JP": pair(t, "JP")}
+
 	g, err := newIngress()
 	check(t, err)
 	exit := newServer("gateway")
@@ -133,13 +136,21 @@ func TestSharedExit(t *testing.T) {
 	laptop, lip := client("laptop")
 	phone, pip := client("phone")
 	dir := t.TempDir()
-	ps := map[string]profile{"DE": {}, "JP": {}}
+	tunnels := pool{}
 	assign := func(ip netip.Addr, name string) {
 		check(t, set(dir, ip.String(), name, ps))
 		m, err := clients(dir)
 		check(t, err)
-		g.assign(m, tunnels)
+		tunnels.sync(ctx, g, m, ps)
 	}
+	return testFleet{laptop, phone, lip, pip, assign, tunnels}
+}
+
+func TestSharedExit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	f := startFleet(t, ctx, map[string]profile{"DE": pair(t, "DE"), "JP": pair(t, "JP")})
+	laptop, phone, lip, pip, assign, tunnels := f.laptop, f.phone, f.lip, f.pip, f.assign, f.tunnels
 	probe := func(s *tsnet.Server, proto, want string) net.Conn {
 		t.Helper()
 		c, err := s.Dial(ctx, proto, target.String())
@@ -173,6 +184,9 @@ func TestSharedExit(t *testing.T) {
 	active := probe(laptop, "tcp", "JP")
 	probe(phone, "udp", "DE")
 	assign(lip, "DE")
+	if len(tunnels) != 1 {
+		t.Fatal("did not share one tunnel")
+	}
 	if _, err := active.Read(make([]byte, 1)); err == nil || os.IsTimeout(err) {
 		t.Fatal("previous route stayed open")
 	}

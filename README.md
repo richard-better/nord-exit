@@ -16,8 +16,54 @@ of unassigned clients without using a real account.
 ```sh
 go test ./...
 CGO_ENABLED=0 go build -o bin/nord-exit ./cmd/nord-exit
-mkdir -p -m 700 nord-data/profiles
 ```
+
+### NordVPN login
+
+Generate a temporary [access token](https://my.nordaccount.com/dashboard/nordvpn/access-tokens/)
+and enter it at the hidden prompt. For automation, pipe it on stdin.
+The login command exchanges the token once and saves only the NordLynx
+private key in nord-data/nord.key with mode 0600. The API is unofficial
+and can change. Protect the entire data directory as a credential.
+
+```sh
+bin/nord-exit login
+bin/nord-exit countries
+bin/nord-exit probe Japan
+bin/nord-exit serve
+```
+
+In another terminal, use the MagicDNS names from devices or Tailscale IPv4
+addresses. Country names must match the catalog, including case.
+
+```sh
+bin/nord-exit devices
+bin/nord-exit set phone Germany
+bin/nord-exit set laptop Japan
+bin/nord-exit set laptop Switzerland
+bin/nord-exit list
+```
+
+The service shares one WireGuard tunnel per assigned destination. It fetches
+an online server and its public key when the first client is assigned and
+releases the tunnel when the last one leaves. The catalog can list countries
+with no usable WireGuard servers. A failed lookup retries after 15 seconds.
+An established tunnel does not automatically rotate servers on outage.
+The probe command opens a separate tunnel and checks its public IP and
+country via Cloudflare. Avoid probing an active country with the same key
+because the VPN server can move a session between endpoints.
+
+For live testing, `NORD_LIVE=1 go test -count=1 -run TestLiveRecommendations ./...`
+checks public recommendations. With a logged-in data directory, run
+`NORD_LIVE_DIR="$PWD/nord-data" go test -count=1 -v -run TestLiveExits ./...`
+while the service is stopped. This uses a private test tailnet and real VPN
+servers. The laptop switches from Japan to Switzerland while the phone
+stays in Germany. The host's own routing is unchanged.
+
+### Manual profiles
+
+Manual profiles work without login and take priority over a matching country.
+Create the directory with `mkdir -p -m 700 nord-data/profiles` first.
 
 Save one [NordVPN WireGuard configuration](https://support.nordvpn.com/hc/en-us/articles/51499345558289-How-to-set-up-a-manual-NordVPN-connection-on-Linux-using-WireGuard)
 per location as a private file, for example Germany.conf and Japan.conf in
@@ -42,9 +88,9 @@ share a data directory across working directories. Protect the entire directory,
 including the persistent Tailscale identity. Review assignments when devices
 are removed or IPs are reused.
 
-The process loads profiles at startup and checks assignments once per second.
-Switching cancels that client's existing flows. Profile labels are filenames,
-not verified locations. Check validates the files only. Verify each exit IP
+The process loads the catalog and profiles at startup and checks assignments once per second.
+Switching cancels that client's existing flows. Manual labels come from filenames.
+Check validates configuration without establishing tunnels. Verify each exit IP
 from the client before use.
 
 This prototype relays public IPv4 TCP and UDP only, with up to 1024 concurrent

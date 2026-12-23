@@ -16,6 +16,7 @@ import (
 )
 
 type profile struct {
+	country         country
 	address         netip.Addr
 	endpoint        netip.AddrPort
 	private, public string

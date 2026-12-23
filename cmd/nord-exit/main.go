@@ -24,6 +24,9 @@ var tailnet = netip.MustParsePrefix("100.64.0.0/10")
 func profiles(root string) (map[string]profile, error) {
 	dir := filepath.Join(root, "profiles")
 	files, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return map[string]profile{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -54,9 +57,7 @@ func profiles(root string) (map[string]profile, error) {
 		}
 		result[name] = p
 	}
-	if len(result) == 0 {
-		return nil, errors.New("no WireGuard profiles in " + dir)
-	}
+
 	return result, nil
 }
 
@@ -75,7 +76,11 @@ func set(dir, client, name string, ps map[string]profile) error {
 	if _, ok := ps[name]; !ok {
 		return fmt.Errorf("unknown profile %q", name)
 	}
-	tmp, err := os.CreateTemp(dir, ".route-")
+	return writePrivate(path, name)
+}
+
+func writePrivate(path, name string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
 	if err != nil {
 		return err
 	}
@@ -126,15 +131,9 @@ func advertise(ctx context.Context, s *tsnet.Server) error {
 }
 
 func serve(ctx context.Context, root, hostname string, ps map[string]profile) error {
-	tunnels := map[string]dialer{}
-	for name, p := range ps {
-		t, err := openTunnel(p)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		defer t.dev.Close()
-		tunnels[name] = t
-	}
+	tunnels := pool{}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	g, err := newIngress()
 	if err != nil {
 		return err
@@ -150,6 +149,7 @@ func serve(ctx context.Context, root, hostname string, ps map[string]profile) er
 		return err
 	}
 	log.Printf("advertising %s at %v; approve the exit node in Tailscale", hostname, st.TailscaleIPs)
+	go watchDevices(ctx, s, filepath.Join(root, "devices.json"))
 	timer := time.NewTicker(time.Second)
 	defer timer.Stop()
 	for {
@@ -157,7 +157,7 @@ func serve(ctx context.Context, root, hostname string, ps map[string]profile) er
 		if err != nil {
 			return err
 		}
-		g.assign(m, tunnels)
+		tunnels.sync(ctx, g, m, ps)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -171,8 +171,8 @@ func run() error {
 	host := flag.String("hostname", "nord-go", "name on the tailnet")
 	flag.Parse()
 	args := flag.Args()
-	if len(args) != 1 && !(len(args) == 3 && args[0] == "set") {
-		return errors.New("usage: nord-exit [-dir PATH] check|serve|list|set IP PROFILE")
+	if len(args) != 1 && !(len(args) == 3 && args[0] == "set") && !(len(args) == 2 && args[0] == "probe") {
+		return errors.New("usage: nord-exit [-dir PATH] login|countries|probe COUNTRY|check|serve|list|devices|set DEVICE COUNTRY")
 	}
 	dir := filepath.Join(*root, "clients")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -188,17 +188,75 @@ func run() error {
 		}
 		return nil
 	}
+	if args[0] == "devices" {
+		names, err := devices(*root)
+		if err != nil {
+			return err
+		}
+		for name, ip := range names {
+			fmt.Println(name, ip)
+		}
+		return nil
+	}
+	if len(args) == 3 {
+		if _, err := netip.ParseAddr(args[1]); err != nil {
+			names, err := devices(*root)
+			if err != nil {
+				return err
+			}
+			ip, ok := names[strings.ToLower(args[1])]
+			if !ok {
+				return fmt.Errorf("unknown device %q", args[1])
+			}
+			args[1] = ip.String()
+		}
+	}
 	if len(args) == 3 && args[2] == "off" {
 		return set(dir, args[1], "off", nil)
 	}
-	ps, err := profiles(*root)
+	ctx := context.Background()
+	switch args[0] {
+	case "login":
+		token, err := readToken()
+		if err != nil {
+			return err
+		}
+		return nord.login(ctx, *root, token)
+	case "countries":
+		list, err := nord.countries(ctx)
+		if err != nil {
+			return err
+		}
+		for _, c := range list {
+			fmt.Println(c.Name)
+		}
+		return nil
+	}
+	ps, err := nord.load(ctx, *root)
 	if err != nil {
 		return err
 	}
 	switch args[0] {
+	case "probe":
+		if len(args) != 2 {
+			return errors.New("expected a country or profile")
+		}
+		p, ok := ps[args[1]]
+		if !ok {
+			return errors.New("unknown destination")
+		}
+		return probe(ctx, p)
 	case "check":
+		count := 0
 		for name, p := range ps {
-			fmt.Println(name, p.endpoint)
+			if p.country.ID == 0 {
+				fmt.Println(name, p.endpoint)
+			} else {
+				count++
+			}
+		}
+		if count != 0 {
+			fmt.Println(count, "NordVPN destinations")
 		}
 		return nil
 	case "set":
