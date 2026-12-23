@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"tailscale.com"
+	"tailscale.com/hostinfo"
 	"tailscale.com/ipn"
 	"tailscale.com/net/tsaddr"
 	"tailscale.com/tailcfg"
@@ -24,7 +26,18 @@ import (
 	"tailscale.com/tstest/integration"
 	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/logger"
+	tsversion "tailscale.com/version"
 )
+
+func TestTailscaleVersion(t *testing.T) {
+	want := strings.TrimSpace(tailscaleroot.VersionDotTxt)
+	if got := hostinfo.New().IPNVersion; got != want {
+		t.Errorf("advertised version = %q, want %q", got, want)
+	}
+	if got := tsversion.Short(); got != want {
+		t.Errorf("short version = %q, want %q", got, want)
+	}
+}
 
 func check(t *testing.T, err error) {
 	t.Helper()

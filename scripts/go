@@ -5,6 +5,8 @@ set -eu
 dir=$(mktemp -d)
 trap 'chmod -R u+w "$dir"; rm -rf "$dir"' EXIT
 go mod download tailscale.com
+ts_version=$(go list -m -f '{{.Version}}' tailscale.com)
+ts_version=${ts_version#v}
 cp -R "$(go list -m -f '{{.Dir}}' tailscale.com)" "$dir/tailscale"
 cp go.mod go.sum "$dir/"
 go mod edit -modfile="$dir/go.mod" -replace="tailscale.com=$dir/tailscale"
@@ -34,4 +36,13 @@ src.write_text(text.replace(old, new))
 PY
 command=$1
 shift
+case "$command" in
+  build|run|test|install)
+    flags="-X tailscale.com/version.shortStamp=$ts_version -X tailscale.com/version.longStamp=$ts_version"
+    if [ -n "${NORD_EXIT_VERSION:-}" ]; then
+      flags="$flags -s -w -X main.version=$NORD_EXIT_VERSION"
+    fi
+    set -- "-ldflags=$flags" "$@"
+    ;;
+esac
 go "$command" -modfile="$dir/go.mod" "$@"

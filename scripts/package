@@ -10,8 +10,8 @@ mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 build() {
-  CGO_ENABLED=0 GOOS="$1" GOARCH="$2" scripts/go build -trimpath \
-    -ldflags="-s -w -X main.version=$version" -o "$3" ./cmd/nord-exit
+  CGO_ENABLED=0 GOOS="$1" GOARCH="$2" NORD_EXIT_VERSION="$version" \
+    scripts/go build -trimpath -o "$3" ./cmd/nord-exit
 }
 for arch in arm64 amd64; do
   build darwin "$arch" "$work/$arch"
