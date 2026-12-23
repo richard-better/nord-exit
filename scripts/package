@@ -22,7 +22,9 @@ codesign --force --timestamp --options runtime --identifier com.github.richard-b
 codesign --verify --strict --all-architectures "$work/nord-exit"
 [[ $("$work/nord-exit" --version) == "nord-exit $version" ]]
 zip="$out/nord-exit-$version-macos.zip"
-ditto -c -k --keepParent "$work/nord-exit" "$zip"
+/usr/bin/zip -qj "$work/mac.zip" "$work/nord-exit"
+[[ $(unzip -Z1 "$work/mac.zip") == nord-exit ]]
+mv "$work/mac.zip" "$zip"
 xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait \
   --timeout 30m --output-format json | tee "$work/status.json"
 jq -e '.status == "Accepted"' "$work/status.json" >/dev/null
