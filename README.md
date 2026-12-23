@@ -12,6 +12,25 @@ for macOS or Linux. Run these commands on the machine that will host the exit.
 
 ```sh
 brew install --cask richard-better/tap/nord-exit
+```
+
+With Nix on Apple silicon or Linux (arm64 and x86_64), run without installing or
+add the binary to your profile. The flake uses the same release archives
+as direct downloads and verifies their hashes.
+
+```sh
+nix run github:richard-better/nord-exit -- --version
+nix profile add github:richard-better/nord-exit
+```
+
+For a declarative configuration, add
+`inputs.nord-exit.url = "github:richard-better/nord-exit";` to your flake
+and include `inputs.nord-exit.packages.${pkgs.stdenv.hostPlatform.system}.default`
+in `environment.systemPackages` or `home.packages`.
+
+Use a private working directory for the gateway and its credentials.
+
+```sh
 mkdir -m 700 ~/nord-gateway
 cd ~/nord-gateway
 ```
@@ -122,5 +141,7 @@ On macOS with Xcode and jq, set `SIGN_IDENTITY` to a Developer ID Application
 identity and `NOTARY_PROFILE` to a notarytool keychain profile. Run
 `scripts/package 0.1.0` from a clean checkout after testing. It produces
 a signed, notarized universal Mac ZIP, Linux amd64 and arm64 tarballs and
-`SHA256SUMS` in `bin/release/0.1.0/`. Publish those four files together on
-a GitHub release tagged `v0.1.0`, substituting the new version throughout.
+`SHA256SUMS` in `bin/release/0.1.0/`. Copy the generated `release.json` from the
+same directory to the repository root and commit it for Nix. Publish the
+three archives and `SHA256SUMS` on a GitHub release tagged `v0.1.0` at that
+commit, substituting the new version throughout.

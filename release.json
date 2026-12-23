@@ -1,0 +1,8 @@
+{
+  "hashes": {
+    "linux-amd64.tar.gz": "sha256-XBMC/kzj3jh0Qf0/w5K2RYv2d99XXeWcvh0tLftwIkI=",
+    "linux-arm64.tar.gz": "sha256-K2ztPshReZ2dWmhZ9UR02nXJ6wezCVfKquO5jgo4teI=",
+    "macos.zip": "sha256-S2WJ0wVoKT9xR/hIqha6zoByJ9J9w1Kt1JF9wN47nnY="
+  },
+  "version": "0.1.0"
+}

@@ -36,3 +36,13 @@ jq -e '.status == "Accepted"' "$work/status.json" >/dev/null
 cd "$out"
 shasum -a 256 "nord-exit-$version-macos.zip" "nord-exit-$version-linux-"{amd64,arm64}.tar.gz > SHA256SUMS
 shasum -a 256 -c SHA256SUMS
+python3 - "$version" <<'PY'
+import base64, json, pathlib, sys
+version = sys.argv[1]
+hashes = {}
+for line in pathlib.Path("SHA256SUMS").read_text().splitlines():
+    digest, filename = line.split()
+    archive = filename[len(f"nord-exit-{version}-"):]
+    hashes[archive] = "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode()
+pathlib.Path("release.json").write_text(json.dumps({"version": version, "hashes": hashes}, indent=2, sort_keys=True) + "\n")
+PY
