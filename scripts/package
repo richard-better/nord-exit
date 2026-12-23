@@ -25,13 +25,14 @@ zip="$out/nord-exit-$version-macos.zip"
 /usr/bin/zip -qj "$work/mac.zip" "$work/nord-exit"
 [[ $(unzip -Z1 "$work/mac.zip") == nord-exit ]]
 mv "$work/mac.zip" "$zip"
+for arch in amd64 arm64; do
+  mkdir "$work/linux-$arch"
+  build linux "$arch" "$work/linux-$arch/nord-exit"
+  COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" -C "$work/linux-$arch" nord-exit
+done
 xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait \
   --timeout 30m --output-format json | tee "$work/status.json"
 jq -e '.status == "Accepted"' "$work/status.json" >/dev/null
-for arch in amd64 arm64; do
-  build linux "$arch" "$work/nord-exit"
-  COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" -C "$work" nord-exit
-done
 cd "$out"
 shasum -a 256 "nord-exit-$version-macos.zip" "nord-exit-$version-linux-"{amd64,arm64}.tar.gz > SHA256SUMS
 shasum -a 256 -c SHA256SUMS
