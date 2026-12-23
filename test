@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+compose() {
+    COUNTRY=Germany docker compose -p "nord-lab-$$" -f compose.yaml -f lab.yaml "$@"
+}
+trap 'compose down -v -t 1' EXIT
+compose up --build -d --wait --wait-timeout 30
+address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q target)")
+vpn() { compose exec -T vpn "$@"; }
+node() { compose exec -T node "$@"; }
+probe() { node wget -T 2 -qO- "http://$address/"; }
+blocked() {
+    test "$(vpn wget -T 2 -qO- "http://$address/")" = reachable
+    if probe 2>/dev/null; then echo "Traffic escaped" >&2; exit 1; fi
+}
+rename() {
+    vpn ip link set "$1" down
+    vpn ip link set "$1" name "$2"
+    vpn ip link set "$2" up
+}
+node tailscale status --json | grep NeedsLogin
+blocked
+rename eth0 tun0
+test "$(probe)" = reachable
+rename tun0 eth0
+blocked
+echo 'PASS: blocked before and after the simulated tunnel, reachable during'

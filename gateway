@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Keep the node's traffic confined even while Gluetun rebuilds its own firewall.
+nft -f - <<'RULES'
+table inet nord_exit
+flush table inet nord_exit
+table inet nord_exit {
+    chain output {
+        type filter hook output priority -150; policy accept;
+        meta skuid 405 oifname != "tun0" counter reject
+    }
+}
+RULES
+exec "$@"

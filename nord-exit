@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export LC_ALL=C
+catalog() {
+    image=$(awk '/^FROM / {print $2}' Dockerfile)
+    servers=$(docker run --rm "$image" format-servers -nordvpn -format json)
+    printf '%s\n' "$servers" | jq -er '[.[] | select(.vpn == "openvpn" and .udp) | .country] | unique[]'
+}
+usage() {
+    echo 'Usage: ./nord-exit countries | up|status|logs|down "Country"' >&2
+    exit 2
+}
+case ${1:-} in
+    countries) catalog; exit ;;
+    up|status|logs|down) [ "$#" = 2 ] || usage ;;
+    *) usage ;;
+esac
+export COUNTRY="$2"
+slug=$(printf '%s' "$COUNTRY" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
+[ -n "$slug" ] || usage
+compose() {
+    docker compose -p "nord-$slug" -f compose.yaml "$@"
+}
+case "$1" in
+    up)
+        countries=$(catalog)
+        if ! printf '%s\n' "$countries" | grep -Fxq -- "$COUNTRY"; then
+            echo 'Choose an exact name from ./nord-exit countries' >&2
+            exit 2
+        fi
+        for file in secrets/username secrets/password; do
+            if [ ! -s "$file" ]; then
+                echo "Missing NordVPN service credential in $file" >&2
+                exit 1
+            fi
+        done
+        compose up -d --build --wait --wait-timeout 120
+        compose exec -T node tailscale up --hostname="nord-$slug" --advertise-exit-node --accept-dns=false
+        echo "Approve nord-$slug as an exit node in the Tailscale admin console."
+        ;;
+    status)
+        compose ps -a
+        compose exec -T node tailscale status
+        compose exec -T node wget -T 10 -qO- https://ipinfo.io/json
+        ;;
+    logs) compose logs --tail 80 ;;
+    down) compose down ;;
+esac
