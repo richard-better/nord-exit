@@ -166,10 +166,17 @@ func serve(ctx context.Context, root, hostname string, ps map[string]profile) er
 	}
 }
 
+var version = "dev"
+
 func run() error {
+	showVersion := flag.Bool("version", false, "print version and exit")
 	root := flag.String("dir", "./nord-data", "profiles, client assignments and Tailscale state")
 	host := flag.String("hostname", "nord-go", "name on the tailnet")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("nord-exit", version)
+		return nil
+	}
 	args := flag.Args()
 	if len(args) != 1 && !(len(args) == 3 && args[0] == "set") && !(len(args) == 2 && args[0] == "probe") {
 		return errors.New("usage: nord-exit [-dir PATH] login|countries|probe COUNTRY|check|serve|list|devices|set DEVICE COUNTRY")

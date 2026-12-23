@@ -115,3 +115,12 @@ checks public recommendations. With a logged-in data directory, run
 while the service is stopped. This uses a private test tailnet and real VPN
 servers. The laptop switches from Japan to Switzerland while the phone
 stays in Germany. The host's own routing is unchanged.
+
+## Packaging
+
+On macOS with Xcode and jq, set `SIGN_IDENTITY` to a Developer ID Application
+identity and `NOTARY_PROFILE` to a notarytool keychain profile. Run
+`scripts/package 0.1.0` from a clean checkout after testing. It produces
+a signed, notarized universal Mac ZIP, Linux amd64 and arm64 tarballs and
+`SHA256SUMS` in `bin/release/0.1.0/`. Publish those four files together on
+a GitHub release tagged `v0.1.0`, substituting the new version throughout.

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Build from the repository root on a Mac with Developer ID and notarytool.
+set -euo pipefail
+version=${1:?usage: scripts/package VERSION}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+: "${SIGN_IDENTITY:?Set SIGN_IDENTITY to a Developer ID Application identity}"
+: "${NOTARY_PROFILE:?Set NOTARY_PROFILE to a notarytool keychain profile}"
+out="$PWD/bin/release/$version"
+mkdir -p "$out"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+build() {
+  CGO_ENABLED=0 GOOS="$1" GOARCH="$2" scripts/go build -trimpath \
+    -ldflags="-s -w -X main.version=$version" -o "$3" ./cmd/nord-exit
+}
+for arch in arm64 amd64; do
+  build darwin "$arch" "$work/$arch"
+done
+lipo -create "$work/arm64" "$work/amd64" -output "$work/nord-exit"
+codesign --force --timestamp --options runtime --identifier com.github.richard-better.nord-exit \
+  --sign "$SIGN_IDENTITY" "$work/nord-exit"
+codesign --verify --strict --all-architectures "$work/nord-exit"
+[[ $("$work/nord-exit" --version) == "nord-exit $version" ]]
+zip="$out/nord-exit-$version-macos.zip"
+ditto -c -k --keepParent "$work/nord-exit" "$zip"
+xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait \
+  --timeout 30m --output-format json | tee "$work/status.json"
+jq -e '.status == "Accepted"' "$work/status.json" >/dev/null
+for arch in amd64 arm64; do
+  build linux "$arch" "$work/nord-exit"
+  COPYFILE_DISABLE=1 tar -czf "$out/nord-exit-$version-linux-$arch.tar.gz" -C "$work" nord-exit
+done
+cd "$out"
+shasum -a 256 "nord-exit-$version-macos.zip" "nord-exit-$version-linux-"{amd64,arm64}.tar.gz > SHA256SUMS
+shasum -a 256 -c SHA256SUMS
